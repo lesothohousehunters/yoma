@@ -325,9 +325,9 @@ function render(s){
   // districts
   var dRows=s.districts.map(function(d){
     var cls=d.count>=d.target?'over':d.region.toLowerCase();
-    return barRow(esc(d.name)+' <span class="chip">'+d.region+'</span>',d.count,d.target,cls,num(d.count)+' / '+d.target);
+    return barRow(esc(d.name)+' <span class="chip">'+d.region+'</span>',d.count,d.target,cls,num(d.count)+' / '+num(d.target));
   }).join('');
-  html+='<div class="panel wide"><h2>Registrations by district</h2><div class="hint">Bar fills toward each district target of '+num(s.districtTarget)+' by '+s.planEndLabel+'. Gold means the target is reached.</div>'+(dRows||'<div class="empty">No district matches the filters.</div>')+'</div>';
+  html+='<div class="panel wide"><h2>Registrations by district</h2><div class="hint">Bar fills toward each district\'s target by '+s.planEndLabel+': '+targetsText(s)+'. Gold means the target is reached.</div>'+(dRows||'<div class="empty">No district matches the filters.</div>')+'</div>';
   html+=mapPanel(s);
 
   // months
@@ -350,7 +350,7 @@ function render(s){
     var vi=volInfo(v.name),dn=vi.d>=0?s.allDistricts[vi.d].name:'';
     return barRow(esc(v.name)+(dn?' <span class="chip">'+esc(dn)+'</span>':''),v.count,vi.target||0,vi.target&&v.count>=vi.target?'over':'',num(v.count)+' / '+(vi.target?targetLabel(vi.target):'–'));
   }).join('');
-  html+='<div class="panel"><h2>Champions</h2><div class="hint">Youth each champion has registered, against their own target: the district\'s '+num(s.districtTarget)+' shared equally by its champions (1 champion: '+num(s.districtTarget)+', 2: '+targetLabel(s.districtTarget/2)+' each, 3: '+targetLabel(s.districtTarget/3)+' each). '+(roster().length?'Champions and their districts come from the official list. Misspelt names are matched to the right champion; names not on the list are grouped under &ldquo;'+NOT_LISTED+'&rdquo; and still count in the district totals.':'A champion\'s district is where they registered the most youth. Different spellings of the same name count as one champion.')+'</div><div class="list">'+(vRows||'<div class="empty">No registrations yet.</div>')+'</div></div>';
+  html+='<div class="panel"><h2>Champions</h2><div class="hint">Youth each champion has registered, against their own target: the district\'s target shared equally by its champions ('+num(s.districtTarget)+' with 1 champion: '+num(s.districtTarget)+', 2: '+targetLabel(s.districtTarget/2)+' each, 3: '+targetLabel(s.districtTarget/3)+' each'+specialShares(s)+'). '+(roster().length?'Champions and their districts come from the official list. Misspelt names are matched to the right champion; names not on the list are grouped under &ldquo;'+NOT_LISTED+'&rdquo; and still count in the district totals.':'A champion\'s district is where they registered the most youth. Different spellings of the same name count as one champion.')+'</div><div class="list">'+(vRows||'<div class="empty">No registrations yet.</div>')+'</div></div>';
 
   // who
   var g=r.gender||{};
@@ -560,6 +560,19 @@ function volInfo(name){return VOL_INFO[String(name).toLowerCase()]||{d:-1,n:0,ta
 /* A volunteer target is exactly 500 divided by the volunteers in the district, to 2 decimals (500/3 = 166.67). */
 function targetValue(t){return Math.round(t*100)/100;}
 function targetLabel(t){return targetValue(t).toLocaleString('en-US',{maximumFractionDigits:2});}
+
+/* Districts whose target differs from the usual one (Maseru, the capital). */
+function specialTargets(s){return s.allDistricts.map(function(d,i){return {i:i,name:d.name,target:d.target};}).filter(function(d){return d.target!==s.districtTarget;});}
+function targetsText(s){
+  var sp=specialTargets(s);if(!sp.length)return num(s.districtTarget)+' each';
+  return sp.map(function(d){return esc(d.name)+' '+num(d.target);}).join(', ')+', every other district '+num(s.districtTarget);
+}
+function specialShares(s){
+  return specialTargets(s).map(function(d){
+    var n=roster().filter(function(v){return v.d===d.i;}).length;
+    return '; '+esc(d.name)+' '+num(d.target)+(n?' ÷ '+n+' = '+targetLabel(d.target/n)+' each':'');
+  }).join('');
+}
 
 function ageBand(n){
   if(!(n>=0))return null;
