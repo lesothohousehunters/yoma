@@ -127,6 +127,19 @@ body.locked #login{display:flex}
 .mapp .sl .s{font-weight:700;color:var(--dark)}.mapp .sl .w{color:var(--muted);font-size:12px}
 .mapp .st{font-size:11px;font-weight:700;padding:1px 7px;border-radius:8px;white-space:nowrap}
 .mapp .st.ok{background:var(--pale);color:var(--dark)}.mapp .st.wait{background:#FCEFC7;color:#6B4423}
+.mapp .wf{pointer-events:none}
+.mapp .wf .bg{fill:#fff;stroke:rgba(27,43,31,.18);stroke-width:1}
+.mapp .wf path{fill:none;stroke-width:1.9;stroke-linecap:round}
+.mapp .wf.on path{stroke:#1E4D2B}.mapp .wf.on .dot{fill:#1E4D2B}
+.mapp .wf.on .halo{fill:none;stroke:#fff;stroke-width:2;transform-box:fill-box;transform-origin:center;animation:wfpulse 1.8s ease-out infinite}
+.mapp .wf.on .a1{animation:wfblink 1.6s ease-in-out infinite}
+.mapp .wf.on .a2{animation:wfblink 1.6s ease-in-out .25s infinite}
+.mapp .wf.on .a3{animation:wfblink 1.6s ease-in-out .5s infinite}
+.mapp .wf.off path{stroke:#9AA39A}.mapp .wf.off .dot{fill:#9AA39A}.mapp .wf.off .x{stroke:#C62828;stroke-width:2}
+.mapp .key .wfk{display:inline-block;width:16px;height:12px;margin-right:5px;vertical-align:-2px}
+@keyframes wfblink{0%,100%{opacity:.15}35%,65%{opacity:1}}
+@keyframes wfpulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+@media(prefers-reduced-motion:reduce){.mapp .wf .halo,.mapp .wf path{animation:none!important}}
 @media(max-width:760px){.mapp .mapwrap{grid-template-columns:1fr}}
 @media(max-width:560px){.row{grid-template-columns:110px 1fr 60px}header h1{font-size:21px}}
 /* toolbar: search, filters, download */
@@ -456,6 +469,11 @@ function roster(){return (DATA.config&&DATA.config.volunteers)||[];}
    The typed name stays searchable. */
 function matchToRoster(){
   var R=roster().map(function(v){var k=nameKey(v.name).replace(/'/g,'');return {v:v,k:k,t:k.split(' ')};});
+  /* a replaced champion's name still points to the champion who took over */
+  ((DATA.config&&DATA.config.formerChampions)||[]).forEach(function(f){
+    var to=roster().filter(function(v){return v.name===f.now;})[0];
+    if(to){var k=nameKey(f.name).replace(/'/g,'');R.push({v:to,k:k,t:k.split(' ')});}
+  });
   var memo={};
   function pick(list,dists){
     if(list.length===1)return list[0];
@@ -480,6 +498,9 @@ function matchToRoster(){
     }
     memo[k].rows.forEach(function(r){r.v=m?m.v.name:NOT_LISTED;});
   });
+  /* every registration from these districts counts for that district's champion */
+  var DC={};((DATA.config&&DATA.config.districtChampions)||[]).forEach(function(x){if(x.d>=0)DC[x.d]=x.name;});
+  DATA.forms.registration.rows.forEach(function(r){if(DC.hasOwnProperty(r.d))r.v=DC[r.d];});
 }
 /* Gives every registration's volunteer one agreed spelling. The typed name stays searchable. */
 function mergeVolunteerNames(){
@@ -781,6 +802,14 @@ var MAP_LABELS=[[250,42],[172,62],[140,118],[325,95],[118,182],[240,190],[60,222
 var MAP_SEL=-1,MAP_VIEW=null;
 function simOf(i){var s=(DATA.config&&DATA.config.sims)||[];for(var k=0;k<s.length;k++)if(s[k].d===i)return s[k];return null;}
 function simReady(c){return !!(c&&c.held&&c.loaded);}
+/* Wi-Fi sign for each district SIM: blinking when the SIM is with champions and loaded, crossed out when not. */
+function wifiIcon(x,y,on){
+  return '<g class="wf '+(on?'on':'off')+'" transform="translate('+x+' '+y+')" aria-hidden="true">'+
+    (on?'<circle class="halo" cx="0" cy="3" r="9.5"/>':'')+'<circle class="bg" cx="0" cy="3" r="9.5"/>'+
+    '<path class="a3" d="M-6.36 -0.36A9 9 0 0 1 6.36 -0.36"/><path class="a2" d="M-4.24 1.76A6 6 0 0 1 4.24 1.76"/>'+
+    '<path class="a1" d="M-2.12 3.88A3 3 0 0 1 2.12 3.88"/><circle class="dot" cx="0" cy="6.3" r="1.4"/>'+
+    (on?'':'<path class="x" d="M-5.5 -3.5 5.5 9.5"/>')+'</g>';
+}
 function championsIn(i){return roster().filter(function(v){return v.d===i;}).map(function(v){return v.name;});}
 function mapCard(i){
   var v=MAP_VIEW;if(!v)return '';
@@ -810,15 +839,16 @@ function mapPanel(s){
   var sims=(DATA.config&&DATA.config.sims)||[];
   if(!sims.length)return '';
   if(MAP_SEL>=0&&!byName[s.allDistricts[MAP_SEL].name])MAP_SEL=-1;
-  var shapes='',labels='';
+  var shapes='',labels='',icons='';
   s.allDistricts.forEach(function(d,i){
     var c=simOf(i),reg=byName[d.name],cls=!reg?'off':(simReady(c)?'ok':'wait'),L=MAP_LABELS[i];
     shapes+='<g class="md '+cls+'" data-mapd="'+i+'" role="button" tabindex="0" aria-label="'+esc(d.name)+'">'+
       '<title>'+esc(d.name)+(c?' · '+esc(c.sim):'')+'</title><path d="'+MAP_PATHS[i]+'"/></g>';
     labels+='<g class="md '+cls+'"><text class="n" x="'+L[0]+'" y="'+L[1]+'">'+esc(d.name)+'</text>'+
       '<text class="c" x="'+L[0]+'" y="'+(L[1]+12)+'">'+[c?esc(c.sim):'',reg?num(reg.count)+'/'+num(reg.target):''].filter(Boolean).join(' · ')+'</text></g>';
+    if(c&&reg)icons+=wifiIcon(L[0],L[1]-24,simReady(c));
   });
-  var g=shapes+'<path id="mapsel" d="'+(MAP_SEL>=0?MAP_PATHS[MAP_SEL]:'')+'"/>'+labels;
+  var g=shapes+'<path id="mapsel" d="'+(MAP_SEL>=0?MAP_PATHS[MAP_SEL]:'')+'"/>'+labels+icons;
   var list=s.allDistricts.map(function(d,i){
     var c=simOf(i);if(!c||!byName[d.name])return '';
     var ok=simReady(c);
@@ -826,9 +856,9 @@ function mapPanel(s){
       '<br><span class="w">'+(c.held?esc(c.held):'Champions: '+esc(championsIn(i).join(', ')||'none on the list'))+'</span></span>'+
       '<span class="st '+(ok?'ok':'wait')+'">'+(ok?'Loaded':'Load now')+'</span></li>';
   }).join('');
-  return '<div class="panel wide mapp"><h2>Champions across Lesotho</h2><div class="hint">One Bothebelele SIM card per district, from the SIM card manager, until every champion has filled in their own details. Each district shows its SIM and registrations against target.</div>'+
+  return '<div class="panel wide mapp"><h2>Champions across Lesotho</h2><div class="hint">One Bothebelele SIM card per district, '+(DATA.config.simSource==='live'?'read live from the SIM Card Manager':'from the saved copy of the SIM Card Manager (the sheet could not be read just now)')+', until every champion has filled in their own details. Each district shows its SIM and registrations against target.</div>'+
     '<div class="mapwrap"><div><svg viewBox="-6 -6 412 408" role="img" aria-label="Map of Lesotho districts with their Bothebelele SIM cards">'+g+'</svg>'+
-    '<div class="key"><span><i style="background:var(--mid)"></i>SIM with champions and loaded</span><span><i style="background:var(--gold)"></i>Not handed out yet: load now</span><span><i style="background:#E4EBDF"></i>Outside the filters</span></div></div>'+
+    '<div class="key"><span><svg class="wfk" viewBox="-8 -3 16 12" aria-hidden="true"><path d="M-6.36 -0.36A9 9 0 0 1 6.36 -0.36M-4.24 1.76A6 6 0 0 1 4.24 1.76M-2.12 3.88A3 3 0 0 1 2.12 3.88" fill="none" stroke="#1E4D2B" stroke-width="1.9" stroke-linecap="round"/><circle cx="0" cy="6.3" r="1.4" fill="#1E4D2B"/></svg>Blinking Wi-Fi: SIM loaded and in use</span><span><i style="background:var(--mid)"></i>SIM with champions and loaded</span><span><i style="background:var(--gold)"></i>Not handed out yet: load now</span><span><i style="background:#E4EBDF"></i>Outside the filters</span></div></div>'+
     '<div><div id="mapcard">'+mapCard(MAP_SEL)+'</div><ul class="sl">'+list+'</ul></div></div></div>';
 }
 function mapSelect(i){
