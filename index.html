@@ -62,6 +62,7 @@ main{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
 .idea span{color:var(--muted);font-size:12px}
 .empty{color:var(--muted);font-size:14px}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:0 16px 30px}
+footer a{color:var(--dark);font-weight:700;text-decoration:none}footer a:hover{text-decoration:underline}
 
 .rg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .rc{border:2px solid var(--line);border-radius:16px;padding:16px;position:relative}
@@ -126,7 +127,7 @@ body.locked #login{display:flex}
 .mapp .sl li:hover{background:var(--pale)}.mapp .sl li.sel{background:var(--pale);outline:1.5px solid var(--soft)}
 .mapp .sl .s{font-weight:700;color:var(--dark)}.mapp .sl .w{color:var(--muted);font-size:12px}
 .mapp .st{font-size:11px;font-weight:700;padding:1px 7px;border-radius:8px;white-space:nowrap}
-.mapp .st.ok{background:var(--pale);color:var(--dark)}.mapp .st.wait{background:#FCEFC7;color:#6B4423}
+.mapp .st.ok{background:var(--pale);color:var(--dark)}.mapp .st.wait{background:#FCEFC7;color:#6B4423}.mapp .st.bad{background:#FDE2E1;color:#9B1C1C}
 .mapp .wf{pointer-events:none}
 .mapp .wf .bg{fill:#fff;stroke:rgba(27,43,31,.18);stroke-width:1}
 .mapp .wf path{fill:none;stroke-width:1.9;stroke-linecap:round}
@@ -240,7 +241,7 @@ body.report #chkp,body.report .tools{display:none}
 <section class="kpis" id="kpis"></section>
 <section class="grid" id="grid"></section>
 </main>
-<footer>Totals only. No names or phone numbers are shown, searched or downloaded. Updates by itself while this page is open.</footer>
+<footer>&copy; 2026 Plant One Tree. Developed and maintained by <a href="https://statspack.africa/" target="_blank" rel="noopener">STATSPACK</a></footer>
 
 <script>
 var IMG_BASE = '';
@@ -801,7 +802,34 @@ var MAP_PATHS=["M295.5 38.5 294 37.5 293.5 33.5 292.5 32.5 293 30 294.5 28 294 2
 var MAP_LABELS=[[250,42],[172,62],[140,118],[325,95],[118,182],[240,190],[60,222],[140,282],[170,338],[282,262]];
 var MAP_SEL=-1,MAP_VIEW=null;
 function simOf(i){var s=(DATA.config&&DATA.config.sims)||[];for(var k=0;k<s.length;k++)if(s[k].d===i)return s[k];return null;}
-function simReady(c){return !!(c&&c.held&&c.loaded);}
+/* Data on a SIM lasts DATA.config.simDataDays (30) days from its last "Date loaded" in the Recharge Log. */
+function mDay(iso){var p=String(iso).split('-');return Date.UTC(+p[0],+p[1]-1,+p[2]);}
+function todayMaseru(){
+  try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Maseru',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+  catch(e){var d=new Date(Date.now()+2*3600000);return d.toISOString().slice(0,10);}
+}
+function fmtDay(ms){var d=new Date(ms);return d.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()]+' '+d.getUTCFullYear();}
+function simData(c){
+  if(!c||!c.lastLoaded||!/^\d{4}-\d{2}-\d{2}$/.test(c.lastLoaded))return null;
+  var D=(DATA.config&&DATA.config.simDataDays)||30,last=mDay(c.lastLoaded),next=last+D*86400000;
+  return {left:Math.round((next-mDay(todayMaseru()))/86400000),next:fmtDay(next),last:fmtDay(last)};
+}
+function simReady(c){if(!c||!c.held)return false;var s=simData(c);return s?s.left>=0:!!c.loaded;}
+function simDataText(c){
+  var s=simData(c);if(!c)return '–';
+  if(!s)return 'Load date not in the Recharge Log yet';
+  if(s.left>1)return s.left+' days left · buy again on '+s.next+' (loaded '+s.last+')';
+  if(s.left===1)return '1 day left · buy again on '+s.next+' (loaded '+s.last+')';
+  if(s.left===0)return 'Runs out today · buy data today (loaded '+s.last+')';
+  return 'Ran out '+(-s.left)+' day'+(s.left===-1?'':'s')+' ago · buy data now (loaded '+s.last+')';
+}
+function simBadge(c){
+  var s=simData(c);
+  if(!s){var ok=simReady(c);return '<span class="st '+(ok?'ok':'wait')+'">'+(ok?'Loaded':'Load now')+'</span>';}
+  if(s.left<0)return '<span class="st bad">Buy data now</span>';
+  if(s.left===0)return '<span class="st bad">Buy today</span>';
+  return '<span class="st '+(s.left<=5?'wait':'ok')+'">'+s.left+' day'+(s.left===1?'':'s')+' left</span>';
+}
 /* Wi-Fi sign for each district SIM: blinking when the SIM is with champions and loaded, crossed out when not. */
 function wifiIcon(x,y,on){
   return '<g class="wf '+(on?'on':'off')+'" transform="translate('+x+' '+y+')" aria-hidden="true">'+
@@ -816,16 +844,23 @@ function mapCard(i){
   var sims=(DATA.config&&DATA.config.sims)||[];
   if(i<0){
     var ready=sims.filter(simReady).length;
+    var soon=sims.filter(function(c){var s=simData(c);return s&&s.left>=0&&s.left<=5;}).length;
+    var out=sims.filter(function(c){var s=simData(c);return s&&s.left<0;}).length;
+    var nodate=sims.filter(function(c){return !simData(c);}).length;
     return '<div class="card"><h3>Lesotho · '+sims.length+' SIM cards</h3><dl>'+
       '<dt>With champions and loaded</dt><dd>'+ready+' districts</dd>'+
-      '<dt>Still to hand out</dt><dd>'+(sims.length-ready)+' districts</dd>'+
+      '<dt>Not ready yet</dt><dd>'+(sims.length-ready)+' districts</dd>'+
+      '<dt>Data runs out within 5 days</dt><dd>'+soon+'</dd>'+
+      '<dt>Data ran out: buy now</dt><dd>'+out+'</dd>'+
+      '<dt>Load date not logged</dt><dd>'+nodate+'</dd>'+
       '<dt>Champions on the list</dt><dd>'+roster().length+'</dd></dl>'+
       '<div class="hint" style="margin:8px 0 0">Tap a district on the map or in the list for its SIM and champions.</div></div>';
   }
   var d=v.allDistricts[i],c=simOf(i),reg=v.byName[d.name],champs=championsIn(i);
   return '<div class="card"><h3>'+esc(d.name)+' <span class="chip">'+esc(d.region)+'</span></h3><dl>'+
     '<dt>SIM card</dt><dd>'+(c?esc(c.sim)+' · '+esc(c.number):'None')+'</dd>'+
-    '<dt>Status</dt><dd>'+(c?(simReady(c)?'With champions, loaded':'Not handed out yet · load now'):'–')+'</dd>'+
+    '<dt>Status</dt><dd>'+(c?(simReady(c)?'With champions, loaded':(c.held?'With champions · load now':'Not handed out yet · load now')):'–')+'</dd>'+
+    '<dt>Data</dt><dd>'+simDataText(c)+'</dd>'+
     '<dt>Held by</dt><dd>'+(c&&c.held?esc(c.held):'Not yet')+'</dd>'+
     '<dt>Used in</dt><dd>'+(c&&c.device?esc(c.device):'–')+'</dd>'+
     '<dt>Where</dt><dd>'+(c&&c.place?esc(c.place):'Not given yet')+'</dd>'+
@@ -843,7 +878,7 @@ function mapPanel(s){
   s.allDistricts.forEach(function(d,i){
     var c=simOf(i),reg=byName[d.name],cls=!reg?'off':(simReady(c)?'ok':'wait'),L=MAP_LABELS[i];
     shapes+='<g class="md '+cls+'" data-mapd="'+i+'" role="button" tabindex="0" aria-label="'+esc(d.name)+'">'+
-      '<title>'+esc(d.name)+(c?' · '+esc(c.sim):'')+'</title><path d="'+MAP_PATHS[i]+'"/></g>';
+      '<title>'+esc(d.name)+(c?' · '+esc(c.sim)+' · '+esc(simDataText(c)):'')+'</title><path d="'+MAP_PATHS[i]+'"/></g>';
     labels+='<g class="md '+cls+'"><text class="n" x="'+L[0]+'" y="'+L[1]+'">'+esc(d.name)+'</text>'+
       '<text class="c" x="'+L[0]+'" y="'+(L[1]+12)+'">'+[c?esc(c.sim):'',reg?num(reg.count)+'/'+num(reg.target):''].filter(Boolean).join(' · ')+'</text></g>';
     if(c&&reg)icons+=wifiIcon(L[0],L[1]-24,simReady(c));
@@ -851,14 +886,13 @@ function mapPanel(s){
   var g=shapes+'<path id="mapsel" d="'+(MAP_SEL>=0?MAP_PATHS[MAP_SEL]:'')+'"/>'+labels+icons;
   var list=s.allDistricts.map(function(d,i){
     var c=simOf(i);if(!c||!byName[d.name])return '';
-    var ok=simReady(c);
     return '<li data-mapd="'+i+'"'+(i===MAP_SEL?' class="sel"':'')+'><span class="s">'+esc(c.sim)+'</span><span>'+esc(d.name)+
       '<br><span class="w">'+(c.held?esc(c.held):'Champions: '+esc(championsIn(i).join(', ')||'none on the list'))+'</span></span>'+
-      '<span class="st '+(ok?'ok':'wait')+'">'+(ok?'Loaded':'Load now')+'</span></li>';
+      simBadge(c)+'</li>';
   }).join('');
-  return '<div class="panel wide mapp"><h2>Champions across Lesotho</h2><div class="hint">One Bothebelele SIM card per district, '+(DATA.config.simSource==='live'?'read live from the SIM Card Manager':'from the saved copy of the SIM Card Manager (the sheet could not be read just now)')+', until every champion has filled in their own details. Each district shows its SIM and registrations against target.</div>'+
+  return '<div class="panel wide mapp"><h2>Champions across Lesotho</h2><div class="hint">One Bothebelele SIM card per district, '+(DATA.config.simSource==='live'?'read live from the SIM Card Manager':'from the saved copy of the SIM Card Manager (the sheet could not be read just now)')+', until every champion has filled in their own details. Each district shows its SIM and registrations against target. Data lasts '+((DATA.config&&DATA.config.simDataDays)||30)+' days from the last &ldquo;Date loaded&rdquo; in the Recharge Log tab'+(DATA.config.simRecharge==='live'?'':' (the Recharge Log could not be read just now)')+'.</div>'+
     '<div class="mapwrap"><div><svg viewBox="-6 -6 412 408" role="img" aria-label="Map of Lesotho districts with their Bothebelele SIM cards">'+g+'</svg>'+
-    '<div class="key"><span><svg class="wfk" viewBox="-8 -3 16 12" aria-hidden="true"><path d="M-6.36 -0.36A9 9 0 0 1 6.36 -0.36M-4.24 1.76A6 6 0 0 1 4.24 1.76M-2.12 3.88A3 3 0 0 1 2.12 3.88" fill="none" stroke="#1E4D2B" stroke-width="1.9" stroke-linecap="round"/><circle cx="0" cy="6.3" r="1.4" fill="#1E4D2B"/></svg>Blinking Wi-Fi: SIM loaded and in use</span><span><i style="background:var(--mid)"></i>SIM with champions and loaded</span><span><i style="background:var(--gold)"></i>Not handed out yet: load now</span><span><i style="background:#E4EBDF"></i>Outside the filters</span></div></div>'+
+    '<div class="key"><span><svg class="wfk" viewBox="-8 -3 16 12" aria-hidden="true"><path d="M-6.36 -0.36A9 9 0 0 1 6.36 -0.36M-4.24 1.76A6 6 0 0 1 4.24 1.76M-2.12 3.88A3 3 0 0 1 2.12 3.88" fill="none" stroke="#1E4D2B" stroke-width="1.9" stroke-linecap="round"/><circle cx="0" cy="6.3" r="1.4" fill="#1E4D2B"/></svg>Blinking Wi-Fi: SIM with data and in use</span><span><i style="background:var(--mid)"></i>SIM with champions and loaded</span><span><i style="background:var(--gold)"></i>Not ready: hand out the SIM or buy data</span><span><i style="background:#E4EBDF"></i>Outside the filters</span></div></div>'+
     '<div><div id="mapcard">'+mapCard(MAP_SEL)+'</div><ul class="sl">'+list+'</ul></div></div></div>';
 }
 function mapSelect(i){
