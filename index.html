@@ -173,6 +173,7 @@ body.locked>.tools{display:none}
 .sres{border-color:var(--gold)}
 .fbp{border-color:#1877F2}
 .fbp .intro{columns:2 320px;column-gap:28px}.fbp .intro .row{break-inside:avoid}
+.fbp .earn{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:8px;background:var(--gold);color:#3b2c00;white-space:nowrap;vertical-align:1px}.fbp .row.earned .n{font-weight:700}
 .fbk{border-color:#1877F2}
 .fbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-top:14px}
 .sres .cmp td:nth-child(2){text-align:left}
@@ -418,7 +419,7 @@ function render(s){
     '<div class="hint" style="margin-top:14px">Latest sign-ups (district and time only)</div>'+(fbLatest?'<ul class="latest">'+fbLatest+'</ul>':'<div class="empty">None yet.</div>')+'</div></div>'+
     '<div class="hint" style="margin-top:16px"><b>Who introduced them to YOMA</b>'+(intro.found?' · '+num(fb.total-intro.blank)+' answered'+(intro.blank?', '+num(intro.blank)+' left it blank':''):'')+'</div>'+
     (!intro.found?'<div class="empty">The Facebook form has no &ldquo;Who introduced you&rdquo; question yet.</div>':
-      intro.list.length?'<div class="intro">'+intro.list.map(function(x){return barRow(esc(x.name),x.n,intro.list[0].n,'',num(x.n));}).join('')+'</div>':'<div class="empty">No answers yet.</div>')+
+      intro.list.length?(earnersHint()+'<div class="intro">'+intro.list.map(function(x){var e=earnerFor(x.name);var r=barRow(esc(x.name)+(e?'<span class="earn" title="Grocery voucher earned">Voucher earner · M'+num(e.m)+(e.paid?' · '+esc(e.paid):'')+'</span>':''),x.n,intro.list[0].n,'',num(x.n));return e?r.replace('<div class="row">','<div class="row earned">'):r;}).join('')+'</div>'):'<div class="empty">No answers yet.</div>')+
     '</div>';
 
   // connection check
@@ -941,6 +942,16 @@ function introducers(rows){
   }).sort(function(a,b){return b.n-a.n||a.name.localeCompare(b.name);});
   return out;
 }
+/* Voucher earners from the private winners sheet ("Voucher earners" tab). The server only
+   sends those whose time has come: from 00:00 the day after they are paid. A name matches
+   when every word of the earner's name is in the answer (any capitals or spacing). */
+function earnerWords(s){return String(s||'').toLowerCase().replace(/[^a-z' ]+/g,' ').replace(/\s+/g,' ').trim().split(' ').filter(String);}
+function earnerFor(name){
+  var E=DATA.earners||[],w=earnerWords(name);if(!E.length||!w.length)return null;
+  for(var i=0;i<E.length;i++){var ew=earnerWords(E[i].name);if(ew.length&&ew.every(function(x){return w.indexOf(x)>=0;}))return E[i];}
+  return null;
+}
+function earnersHint(){var n=(DATA.earners||[]).length;return n?'<div class="hint" style="margin:4px 0 8px"><span class="earn" style="margin-left:0">Voucher earner</span> marks people who have earned a grocery voucher ('+n+' so far). New earners show from 00:00 the day after they are paid.</div>':'';}
 function titleCaseName(s){return s.toLowerCase().replace(/(^|[\s'-])([a-z])/g,function(m,p,c){return p+c.toUpperCase();});}
 
 /* What the search words matched, as question → answer → how many. Never names or phone numbers. */
